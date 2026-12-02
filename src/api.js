@@ -2,7 +2,12 @@
 const API = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 const KEY = "leadgen_token";
 export const getToken = () => localStorage.getItem(KEY);
-export const setToken = (t) => { if (t) localStorage.setItem(KEY, t); else { localStorage.removeItem(KEY); usage = null; } };
+export const setToken = (t) => { if (t) localStorage.setItem(KEY, t); else { localStorage.removeItem(KEY); localStorage.removeItem(UKEY); usage = null; } };
+
+/* logged-in user {id, username, is_admin}: saved at login, refreshed from /auth/me when the app loads */
+const UKEY = "leadgen_user";
+export const getUser = () => { try { return JSON.parse(localStorage.getItem(UKEY)); } catch { return null; } };
+export const setUser = (u) => (u ? localStorage.setItem(UKEY, JSON.stringify(u)) : localStorage.removeItem(UKEY));
 
 /* "waking up the server" signal: free hosting sleeps when idle, so the first call can take ~30-60 s */
 let slow = 0;

@@ -73,6 +73,12 @@ export const Empty = ({ icon = "search", title, children }) => (
   </div>
 );
 
+export const NoAccess = () => (
+  <Empty icon="lock" title="You don't have access to this page">
+    Only an admin can manage users. <a className="font-medium text-brand-600 hover:underline" href="#/">Go to Home</a>
+  </Empty>
+);
+
 export const PageHeader = ({ title, subtitle, children }) => (
   <div className="flex flex-wrap items-end gap-3">
     <div className="mr-auto">
