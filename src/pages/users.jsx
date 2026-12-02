@@ -1,9 +1,15 @@
 import { useEffect, useState } from "react";
 import { getJSON, request } from "../api.js";
-import { Drawer, Err, Field, Loading, when } from "../ui.jsx";
+import { Drawer, Err, Field, Icon, Loading, PageHeader, ask, when } from "../ui.jsx";
 
 const USERNAME_HINT = "3-32 characters: lowercase letters, digits, . _ -";
 const USERNAME_RE = "[a-z0-9._\\-]{3,32}";
+
+export const Avatar = ({ name, className = "h-8 w-8 text-xs" }) => (
+  <span className={`flex shrink-0 items-center justify-center rounded-full bg-brand-100 font-semibold text-brand-700 uppercase ${className}`}>
+    {(name || "?").slice(0, 2)}
+  </span>
+);
 
 export function UsersPage({ me }) {
   const [users, setUsers] = useState(null);
@@ -14,36 +20,44 @@ export function UsersPage({ me }) {
   useEffect(() => { load(); }, []);
 
   async function remove(u) {
-    if (!confirm(`Delete user "${u.username}"? They will be logged out. Their searches stay in history.`)) return;
+    const ok = await ask({ title: `Delete ${u.username}?`, message: "They will be signed out and can't log in again. Their searches stay in history.", confirm: "Delete user" });
+    if (!ok) return;
     setErr("");
     try { await request(`/users/${u.id}`, { method: "DELETE" }); setUsers((o) => o.filter((x) => x.id !== u.id)); }
     catch (e) { setErr(e.message); }
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <div className="flex items-center gap-3">
-        <h1 className="mr-auto text-lg font-semibold">Users</h1>
-        <button className="btn" onClick={() => setEditing({})}>Add user</button>
-      </div>
-      <p className="text-xs text-neutral-500">Every user can do everything: run searches, edit leads and manage users.</p>
+    <div className="mx-auto max-w-4xl space-y-6">
+      <PageHeader title="Users" subtitle="Everyone here can run searches, edit leads and manage users.">
+        <button className="btn" onClick={() => setEditing({})}><Icon name="plus" className="h-4 w-4" />Add user</button>
+      </PageHeader>
       <Err msg={err} />
       {!users ? !err && <Loading /> : (
-        <div className="overflow-x-auto rounded-lg border border-neutral-200">
+        <div className="table-wrap">
           <table className="w-full text-sm">
-            <thead className="bg-neutral-50 text-left">
-              <tr className="label"><th className="px-4 py-2">Username</th><th className="px-4 py-2">Created</th><th className="px-4 py-2">Last login</th><th className="px-4 py-2" /></tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-100">
+            <thead><tr><th>User</th><th>Created</th><th>Last login</th><th /></tr></thead>
+            <tbody>
               {users.map((u) => (
                 <tr key={u.id}>
-                  <td className="px-4 py-3 font-medium">{u.username}{u.id === me?.id && <span className="ml-2 text-xs text-neutral-400">(you)</span>}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-neutral-500">{when(u.created_at)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-neutral-500">{u.last_login_at ? when(u.last_login_at) : "never"}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <Avatar name={u.username} />
+                      <span className="font-medium">{u.username}</span>
+                      {u.id === me?.id && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">you</span>}
+                    </div>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-slate-500">{when(u.created_at)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-slate-500">{u.last_login_at ? when(u.last_login_at) : "never"}</td>
                   <td className="whitespace-nowrap px-4 py-3">
-                    <div className="flex justify-end gap-2">
+                    <div className="flex justify-end gap-1.5">
                       <button className="btn-ghost" onClick={() => setEditing(u)}>Edit</button>
-                      {u.id !== me?.id && <button className="btn-ghost text-red-600" onClick={() => remove(u)}>Delete</button>}
+                      {u.id !== me?.id && (
+                        <button className="btn-ghost px-2 text-slate-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                                onClick={() => remove(u)} title="Delete" aria-label={`Delete ${u.username}`}>
+                          <Icon name="trash" className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -91,11 +105,11 @@ function UserDrawer({ user, onClose, onSaved }) {
           <input className="input w-full" type="password" value={password} required={isNew} minLength={8}
                  autoComplete="new-password" onChange={(e) => setPassword(e.target.value)} />
         </Field>
-        <p className="text-xs text-neutral-500">{USERNAME_HINT}. Passwords need at least 8 characters.</p>
+        <p className="text-xs text-slate-500">{USERNAME_HINT}. Passwords need at least 8 characters.</p>
         <Err msg={err} />
         <div className="flex gap-2 pt-2">
           <button className="btn" disabled={busy}>{busy ? "Saving…" : isNew ? "Add user" : "Save"}</button>
-          <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn-ghost h-10" onClick={onClose}>Cancel</button>
         </div>
       </form>
     </Drawer>
@@ -135,7 +149,7 @@ export function ChangePassword({ onClose }) {
           <Err msg={err} />
           <div className="flex gap-2 pt-2">
             <button className="btn" disabled={busy}>{busy ? "Saving…" : "Change password"}</button>
-            <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
+            <button type="button" className="btn-ghost h-10" onClick={onClose}>Cancel</button>
           </div>
         </form>
       )}

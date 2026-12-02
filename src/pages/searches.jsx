@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { downloadJob, getCountries, getJSON, qs, request } from "../api.js";
-import { Badge, Combobox, Err, Loading, catLabel, fmt, go, when } from "../ui.jsx";
+import { Badge, Chip, Combobox, Empty, Err, Icon, Loading, PageHeader, Select, ask, catLabel, fmt, go, when } from "../ui.jsx";
 
 const isActive = (j) => j.status === "queued" || j.status === "running";
 
@@ -47,44 +47,53 @@ export function JobsTable({ jobs, onRemoved }) {
     try { await downloadJob(id); } catch (e) { setErr(e.message); } finally { setBusy(null); }
   }
   async function remove(j) {
-    const msg = j.status === "queued" ? "Cancel this search?" : "Remove this search from history? The leads it found are kept.";
-    if (!confirm(msg)) return;
+    const queued = j.status === "queued";
+    const ok = await ask(queued
+      ? { title: "Cancel this search?", message: `"${j.params?.query}" hasn't started yet. It will be removed from the queue.`, confirm: "Cancel search", cancel: "Keep it" }
+      : { title: "Delete this search?", message: `"${j.params?.query}" will be removed from history and its CSV can't be downloaded again. The businesses it found stay in Leads.`, confirm: "Delete search" });
+    if (!ok) return;
     setErr("");
     try { await request(`/jobs/${j.id}`, { method: "DELETE" }); onRemoved(j.id); } catch (e) { setErr(e.message); }
   }
 
-  if (!jobs.length) return <p className="py-6 text-center text-sm text-neutral-400">No searches yet.</p>;
+  if (!jobs.length) return (
+    <Empty icon="search" title="No searches yet">
+      <a className="font-medium text-brand-600 hover:underline" href="#/search">Start your first search →</a>
+    </Empty>
+  );
   return (
     <div className="space-y-2">
       <Err msg={err} />
-      <div className="overflow-x-auto rounded-lg border border-neutral-200">
+      <div className="table-wrap">
         <table className="w-full text-sm">
-          <thead className="bg-neutral-50 text-left">
-            <tr className="label"><th className="px-4 py-2">Search</th><th className="px-4 py-2">By</th><th className="px-4 py-2">Status</th>
-              <th className="px-4 py-2 text-right">Rows</th><th className="px-4 py-2">Date</th><th className="px-4 py-2" /></tr>
-          </thead>
-          <tbody className="divide-y divide-neutral-100">
+          <thead><tr><th>Search</th><th>By</th><th>Status</th><th className="text-right">Rows</th><th>Date</th><th /></tr></thead>
+          <tbody>
             {jobs.map((j) => (
-              <tr key={j.id} className="align-top">
-                <td className="max-w-xs px-4 py-3">
-                  <div className="font-medium">{j.params?.query || `Search #${j.id}`}</div>
-                  <div className="text-xs text-neutral-500">
-                    {isActive(j) && (j.progress || "waiting in queue…")}
-                    {j.status === "failed" && <span className="text-red-600">{j.error}</span>}
-                  </div>
+              <tr key={j.id} className="hover:bg-slate-50/60">
+                <td className="max-w-sm px-4 py-3">
+                  {j.status === "done"
+                    ? <a href={`#/searches/${j.id}`} className="font-medium hover:text-brand-700">{j.params?.query || `Search #${j.id}`}</a>
+                    : <div className="font-medium">{j.params?.query || `Search #${j.id}`}</div>}
+                  {isActive(j) && <div className="mt-0.5 text-xs text-brand-700">{j.progress || "waiting in queue…"}</div>}
+                  {j.status === "failed" && <div className="mt-0.5 text-xs text-red-600">{j.error}</div>}
                 </td>
-                <td className="px-4 py-3 text-neutral-500">{j.username || "—"}</td>
+                <td className="px-4 py-3 text-slate-500">{j.username || "—"}</td>
                 <td className="px-4 py-3"><Badge status={j.status} /></td>
-                <td className="px-4 py-3 text-right tabular-nums">{j.status === "done" ? fmt(j.result?.rows) : "—"}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-neutral-500">{when(j.created_at)}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-right">
-                  <div className="flex justify-end gap-2">
+                <td className="px-4 py-3 text-right font-medium tabular-nums">{j.status === "done" ? fmt(j.result?.rows) : "—"}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-slate-500">{when(j.created_at)}</td>
+                <td className="whitespace-nowrap px-4 py-3">
+                  <div className="flex justify-end gap-1.5">
                     {j.status === "done" && <>
-                      <a className="btn-ghost inline-flex items-center" href={`#/searches/${j.id}`}>View</a>
-                      <button className="btn-ghost" disabled={busy === j.id} onClick={() => download(j.id)}>{busy === j.id ? "…" : "CSV"}</button>
+                      <a className="btn-ghost" href={`#/searches/${j.id}`}>View</a>
+                      <button className="btn-ghost" disabled={busy === j.id} onClick={() => download(j.id)} title="Download CSV">
+                        <Icon name="download" className="h-4 w-4" />{busy === j.id ? "…" : "CSV"}
+                      </button>
                     </>}
                     {j.status !== "running" && (
-                      <button className="btn-ghost text-red-600" onClick={() => remove(j)}>{j.status === "queued" ? "Cancel" : "Delete"}</button>
+                      <button className="btn-ghost px-2 text-slate-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                              onClick={() => remove(j)} title={j.status === "queued" ? "Cancel" : "Delete"} aria-label={j.status === "queued" ? "Cancel" : "Delete"}>
+                        <Icon name={j.status === "queued" ? "x" : "trash"} className="h-4 w-4" />
+                      </button>
                     )}
                   </div>
                 </td>
@@ -97,22 +106,21 @@ export function JobsTable({ jobs, onRemoved }) {
   );
 }
 
+const STATUS_OPTS = [{ value: "", label: "Any" }, ...["queued", "running", "done", "failed", "cancelled"].map((s) => ({ value: s, label: s }))];
+const WHO_OPTS = [{ value: "", label: "Everyone" }, { value: "true", label: "Only mine" }];
+
 export function SearchesPage() {
   const [status, setStatus] = useState("");
-  const [mine, setMine] = useState(false);
-  const { jobs, hasMore, err, loadMore, remove } = useJobs(qs({ status, mine: mine || "" }));
+  const [mine, setMine] = useState("");
+  const { jobs, hasMore, err, loadMore, remove } = useJobs(qs({ status, mine }));
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-auto text-lg font-semibold">Searches</h1>
-        <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">All statuses</option>
-          {["queued", "running", "done", "failed", "cancelled"].map((s) => <option key={s}>{s}</option>)}
-        </select>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Only mine
-        </label>
-        <a className="btn inline-flex items-center" href="#/search">New search</a>
+    <div className="space-y-6">
+      <PageHeader title="Searches" subtitle="Every search anyone on the team has run, newest first.">
+        <a className="btn" href="#/search"><Icon name="plus" className="h-4 w-4" />New search</a>
+      </PageHeader>
+      <div className="flex flex-wrap gap-2">
+        <Select className="w-48" prefix="Status" value={status} onChange={setStatus} options={STATUS_OPTS} />
+        <Select className="w-48" prefix="Run by" value={mine} onChange={setMine} options={WHO_OPTS} />
       </div>
       <Err msg={err} />
       {jobs ? <JobsTable jobs={jobs} onRemoved={remove} /> : !err && <Loading />}
@@ -145,47 +153,45 @@ export function SearchForm({ onStarted }) {
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
 
-  return (
-    <form onSubmit={submit} className="card space-y-4">
-      <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
-        <label className="label self-center">Country</label>
-        <select className="input" value={country} onChange={(e) => { setCountry(e.target.value); setPlace(null); }}>
-          {countries.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
-        </select>
-
-        <label className="label self-center">City or state</label>
-        {place ? (
-          <div className="flex items-center gap-2">
-            <span className="rounded-md bg-neutral-100 px-3 py-1.5 text-sm">{place.label}</span>
-            <button type="button" className="text-xs underline" onClick={() => setPlace(null)}>change</button>
-          </div>
-        ) : (
-          <Combobox key={country} fetchOptions={fetchPlaces} onPick={setPlace}
-                    placeholder={c?.whole_country ? `Type a city or state, or leave empty for all of ${c.name}` : "Type a city or state, e.g. Austin"} />
-        )}
-
-        <label className="label self-center">Business type</label>
-        <div className="space-y-2">
-          <Combobox fetchOptions={fetchCats} onPick={(o) => setCats((s) => [...s, o])} disabled={cats.length >= 10}
-                    placeholder={cats.length >= 10 ? "Maximum 10 business types" : "Type e.g. dental, salon, plumbing, IT"} />
-          {cats.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {cats.map((x) => (
-                <span key={x.id} className="flex items-center gap-1 rounded-full bg-neutral-100 px-3 py-1 text-xs">
-                  {x.label}
-                  <button type="button" className="text-neutral-400 hover:text-neutral-900" onClick={() => setCats((s) => s.filter((y) => y.id !== x.id))}>×</button>
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
+  const Step = ({ n, title, hint, children }) => (
+    <div className="grid gap-3 border-b border-slate-100 py-5 first:pt-0 last:border-0 sm:grid-cols-[14rem_1fr]">
+      <div className="flex gap-3">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold text-white">{n}</span>
+        <div><div className="text-sm font-medium">{title}</div>{hint && <div className="text-xs text-slate-500">{hint}</div>}</div>
       </div>
+      <div className="space-y-2">{children}</div>
+    </div>
+  );
+
+  return (
+    <form onSubmit={submit} className="card p-6">
+      {Step({ n: 1, title: "Country", children: (
+        <Select value={country} onChange={(v) => { setCountry(v); setPlace(null); }}
+                options={countries.map((x) => ({ value: x.code, label: x.name }))} placeholder="Loading countries…" />
+      ) })}
+      {Step({ n: 2, title: "City or state", hint: c?.whole_country ? "Optional for this country" : "Required", children: place ? (
+        <div className="flex items-center gap-2">
+          <Chip onRemove={() => setPlace(null)}>{place.label}{place.type === "region" && " (whole state)"}</Chip>
+        </div>
+      ) : (
+        <Combobox key={country} fetchOptions={fetchPlaces} onPick={setPlace}
+                  placeholder={c?.whole_country ? `Search a city or state, or leave empty for all of ${c.name}` : "Search a city or state, e.g. Austin"} />
+      ) })}
+      {Step({ n: 3, title: "Business types", hint: "Up to 10", children: <>
+        <Combobox fetchOptions={fetchCats} onPick={(o) => setCats((s) => [...s, o])} disabled={cats.length >= 10}
+                  placeholder={cats.length >= 10 ? "Maximum 10 business types" : "Search e.g. dentist, salon, plumber, IT"} />
+        {cats.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {cats.map((x) => <Chip key={x.id} onRemove={() => setCats((s) => s.filter((y) => y.id !== x.id))}>{x.label}</Chip>)}
+          </div>
+        )}
+      </> })}
       <Err msg={err} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-neutral-500">
-          {ready ? `Will find: ${cats.map((x) => x.label).join(", ")} in ${place ? place.label : c?.name}` : "Pick a place and at least one business type"}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 px-4 py-3">
+        <p className="text-sm text-slate-600">
+          {ready ? <>Will find <b>{cats.map((x) => x.label).join(", ")}</b> in <b>{place ? place.label : c?.name}</b></> : "Pick a place and at least one business type"}
         </p>
-        <button className="btn" disabled={!ready || busy}>{busy ? "Starting…" : "Get leads"}</button>
+        <button className="btn" disabled={!ready || busy}><Icon name="search" className="h-4 w-4" />{busy ? "Starting…" : "Get leads"}</button>
       </div>
     </form>
   );
@@ -193,10 +199,9 @@ export function SearchForm({ onStarted }) {
 
 export function NewSearchPage() {
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <h1 className="text-lg font-semibold">New search</h1>
+    <div className="mx-auto max-w-4xl space-y-6">
+      <PageHeader title="New search" subtitle="Searches run in the background, one at a time, and usually take 15-60 seconds." />
       <SearchForm onStarted={(job) => go(`/searches/${job.id}`)} />
-      <p className="text-xs text-neutral-500">Searches run in the background, one at a time, and usually take 15-60 seconds.</p>
     </div>
   );
 }
@@ -234,27 +239,36 @@ export function JobResultsPage({ id }) {
   if (!job) return err ? <Err msg={err} /> : <Loading />;
   const r = job.result;
   return (
-    <div className="space-y-4">
-      <a href="#/searches" className="text-sm text-neutral-500 hover:text-neutral-900">← Searches</a>
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="mr-auto">
-          <h1 className="text-lg font-semibold">{job.params?.query}</h1>
-          <p className="text-sm text-neutral-500">
-            by {job.username || "deleted user"} · {when(job.created_at)}
-            {r && ` · ${fmt(r.rows)} businesses (${fmt(r.found)} found, ${fmt(r.merged)} merged) in ${r.seconds}s`}
-          </p>
-        </div>
+    <div className="space-y-6">
+      <a href="#/searches" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-ink">
+        <Icon name="arrowLeft" className="h-4 w-4" />Searches
+      </a>
+      <PageHeader title={job.params?.query || `Search #${job.id}`} subtitle={`by ${job.username || "deleted user"} · ${when(job.created_at)}`}>
         <Badge status={job.status} />
-        {job.status === "done" && <button className="btn" disabled={downloading} onClick={download}>{downloading ? "Preparing…" : "Download CSV"}</button>}
-      </div>
+        {job.status === "done" && <button className="btn" disabled={downloading} onClick={download}>
+          <Icon name="download" className="h-4 w-4" />{downloading ? "Preparing…" : "Download CSV"}
+        </button>}
+      </PageHeader>
+      {r && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[["Businesses", fmt(r.rows)], ["Found", fmt(r.found)], ["Merged", fmt(r.merged)], ["Took", `${r.seconds}s`]].map(([k, v]) => (
+            <div key={k} className="card py-4"><div className="label">{k}</div><div className="mt-1 text-xl font-semibold tabular-nums">{v}</div></div>
+          ))}
+        </div>
+      )}
       <Err msg={err} />
-      {running && <div className="card text-sm text-blue-700">{job.progress || "Waiting in queue…"} (this page updates automatically)</div>}
-      {job.status === "failed" && <div className="card text-sm text-red-600">{job.error || "The search failed."}</div>}
-      {job.status === "cancelled" && <div className="card text-sm text-neutral-500">This search was cancelled.</div>}
+      {running && (
+        <div className="card flex items-center gap-3 border-brand-200 bg-brand-50 text-sm text-brand-900">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-200 border-t-brand-600" />
+          {job.progress || "Waiting in queue…"} <span className="text-brand-700/70">(updates automatically)</span>
+        </div>
+      )}
+      {job.status === "failed" && <Err msg={job.error || "The search failed."} />}
+      {job.status === "cancelled" && <Empty icon="x" title="This search was cancelled" />}
       {job.status === "done" && (data ? <>
         <LeadsTable items={data.items} />
         <div className="flex items-center justify-between text-sm">
-          <span className="text-neutral-500">
+          <span className="text-slate-500">
             {data.total ? `${fmt(offset + 1)}–${fmt(Math.min(offset + PAGE, data.total))} of ${fmt(data.total)}` : "No rows"}
           </span>
           <div className="flex gap-2">
@@ -268,30 +282,33 @@ export function JobResultsPage({ id }) {
 }
 
 const ext = (url) => (url && !/^https?:\/\//i.test(url) ? `https://${url}` : url);
+const STAGE_COLOR = {
+  discovered: "bg-slate-100 text-slate-600", new: "bg-sky-50 text-sky-700", contacted: "bg-amber-50 text-amber-700",
+  interested: "bg-violet-50 text-violet-700", won: "bg-emerald-50 text-emerald-700", lost: "bg-red-50 text-red-600",
+};
+export const StageTag = ({ stage }) => (
+  <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${STAGE_COLOR[stage] || "bg-slate-100 text-slate-600"}`}>{stage || "—"}</span>
+);
+const dash = <span className="text-slate-300">—</span>;
 
 /* shared lead table; rows clickable when onRow is given */
 export function LeadsTable({ items, onRow, showStage = false }) {
-  if (!items.length) return <p className="py-6 text-center text-sm text-neutral-400">No businesses match.</p>;
+  if (!items.length) return <Empty icon="list" title="No businesses match">Try removing a filter.</Empty>;
+  const stop = (e) => e.stopPropagation();
   return (
-    <div className="overflow-x-auto rounded-lg border border-neutral-200">
+    <div className="table-wrap">
       <table className="w-full text-sm">
-        <thead className="bg-neutral-50 text-left">
-          <tr className="label">
-            <th className="px-3 py-2">Name</th><th className="px-3 py-2">Category</th><th className="px-3 py-2">Phone</th>
-            <th className="px-3 py-2">Email</th><th className="px-3 py-2">Website</th><th className="px-3 py-2">City</th>
-            {showStage && <th className="px-3 py-2">Stage</th>}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-neutral-100">
+        <thead><tr><th>Name</th><th>Category</th><th>Phone</th><th>Email</th><th>Website</th><th>City</th>{showStage && <th>Stage</th>}</tr></thead>
+        <tbody>
           {items.map((l, i) => (
-            <tr key={l.id ?? i} className={onRow ? "cursor-pointer hover:bg-neutral-50" : ""} onClick={() => onRow?.(l)}>
-              <td className="max-w-56 truncate px-3 py-2 font-medium" title={l.name}>{l.name}</td>
-              <td className="whitespace-nowrap px-3 py-2 text-neutral-600">{catLabel(l.category)}</td>
-              <td className="whitespace-nowrap px-3 py-2">{l.phone ? <a className="hover:underline" href={`tel:${l.phone}`} onClick={(e) => e.stopPropagation()}>{l.phone}</a> : "—"}</td>
-              <td className="max-w-48 truncate px-3 py-2">{l.email ? <a className="hover:underline" href={`mailto:${l.email}`} onClick={(e) => e.stopPropagation()}>{l.email}</a> : "—"}</td>
-              <td className="max-w-48 truncate px-3 py-2">{l.website ? <a className="text-blue-700 hover:underline" href={ext(l.website)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>{l.website.replace(/^https?:\/\/(www\.)?/i, "")}</a> : "—"}</td>
-              <td className="whitespace-nowrap px-3 py-2 text-neutral-600">{[l.city, l.country].filter(Boolean).join(", ") || "—"}</td>
-              {showStage && <td className="whitespace-nowrap px-3 py-2"><span className="rounded bg-neutral-100 px-2 py-0.5 text-xs">{l.stage || "—"}</span></td>}
+            <tr key={l.id ?? i} className={onRow ? "cursor-pointer hover:bg-brand-50/40" : ""} onClick={() => onRow?.(l)}>
+              <td className="max-w-56 truncate px-4 py-2.5 font-medium" title={l.name}>{l.name}</td>
+              <td className="whitespace-nowrap px-4 py-2.5 text-slate-600 capitalize">{catLabel(l.category) || dash}</td>
+              <td className="whitespace-nowrap px-4 py-2.5 tabular-nums">{l.phone ? <a className="hover:text-brand-700" href={`tel:${l.phone}`} onClick={stop}>{l.phone}</a> : dash}</td>
+              <td className="max-w-48 truncate px-4 py-2.5">{l.email ? <a className="hover:text-brand-700" href={`mailto:${l.email}`} onClick={stop}>{l.email}</a> : dash}</td>
+              <td className="max-w-48 truncate px-4 py-2.5">{l.website ? <a className="text-brand-600 hover:underline" href={ext(l.website)} target="_blank" rel="noreferrer" onClick={stop}>{l.website.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "")}</a> : dash}</td>
+              <td className="whitespace-nowrap px-4 py-2.5 text-slate-600">{[l.city, l.country].filter(Boolean).join(", ") || dash}</td>
+              {showStage && <td className="whitespace-nowrap px-4 py-2.5"><StageTag stage={l.stage} /></td>}
             </tr>
           ))}
         </tbody>

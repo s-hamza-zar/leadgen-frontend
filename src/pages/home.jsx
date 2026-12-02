@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { getJSON } from "../api.js";
-import { Err, Loading, fmt } from "../ui.jsx";
+import { Err, Icon, Loading, PageHeader, fmt } from "../ui.jsx";
 import { JobsTable, useJobs } from "./searches.jsx";
 
-export function HomePage() {
+export function HomePage({ me }) {
   const [stats, setStats] = useState(null);
   const [err, setErr] = useState("");
   const { jobs, err: jobsErr, remove } = useJobs("", 8);
@@ -11,30 +11,36 @@ export function HomePage() {
   useEffect(() => { getJSON("/stats").then(setStats).catch((e) => setErr(e.message)); }, []);
 
   const tiles = [
-    ["Leads", stats?.leads, "#/leads"],
-    ["Searches", stats?.searches, "#/searches"],
-    ["Running now", stats?.searches_running, "#/searches"],
-    ["Users", stats?.users, "#/users"],
+    ["Leads", stats?.leads, "#/leads", "list"],
+    ["Searches", stats?.searches, "#/searches", "clock"],
+    ["Running now", stats?.searches_running, "#/searches", "bolt"],
+    ["Users", stats?.users, "#/users", "users"],
   ];
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-auto text-lg font-semibold">Home</h1>
-        <a className="btn inline-flex items-center" href="#/search">New search</a>
-      </div>
+      <PageHeader title={me ? `Welcome back, ${me.username}` : "Welcome back"} subtitle="Here's what's happening with your lead generation.">
+        <a className="btn" href="#/search"><Icon name="plus" className="h-4 w-4" />New search</a>
+      </PageHeader>
       <Err msg={err} />
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {tiles.map(([label, n, href]) => (
-          <a key={label} href={href} className="card block hover:border-neutral-400">
-            <div className="label">{label}</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums">{stats ? fmt(n) : "…"}</div>
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {tiles.map(([label, n, href, icon]) => (
+          <a key={label} href={href} className="card group flex items-start justify-between transition hover:border-brand-200 hover:shadow-md">
+            <div>
+              <div className="text-sm text-slate-500">{label}</div>
+              <div className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">
+                {stats ? fmt(n) : <span className="inline-block h-8 w-16 animate-pulse rounded bg-slate-100" />}
+              </div>
+            </div>
+            <span className="rounded-lg bg-brand-50 p-2 text-brand-600 transition group-hover:bg-brand-600 group-hover:text-white">
+              <Icon name={icon} />
+            </span>
           </a>
         ))}
       </div>
-      <section className="space-y-2">
+      <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="label">Recent searches</h2>
-          <a className="text-sm text-neutral-500 hover:text-neutral-900" href="#/searches">All searches →</a>
+          <h2 className="text-lg font-semibold">Recent searches</h2>
+          <a className="text-sm font-medium text-brand-600 hover:underline" href="#/searches">View all →</a>
         </div>
         <Err msg={jobsErr} />
         {jobs ? <JobsTable jobs={jobs} onRemoved={remove} /> : !jobsErr && <Loading />}
