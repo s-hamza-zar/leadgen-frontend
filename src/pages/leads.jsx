@@ -21,6 +21,7 @@ export function LeadsPage() {
   const [next, setNext] = useState(null);
   const [err, setErr] = useState("");
   const [editing, setEditing] = useState(null);       // lead, or {} for a new one
+  const [showFilters, setShowFilters] = useState(false); // phones: filters folded away
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
   const query = qs({ ...f, limit: 50 });
 
@@ -45,16 +46,23 @@ export function LeadsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Leads" subtitle="All businesses found by searches or added by hand. Click a row to edit it.">
+      <PageHeader title="Leads" subtitle="All businesses found by searches or added by hand. Tap a lead to edit it.">
         <button className="btn" onClick={() => setEditing({})}><Icon name="plus" className="h-4 w-4" />Add lead</button>
       </PageHeader>
 
       <div className="card space-y-3 p-4">
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="relative">
-            <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input className="input w-full pl-9" placeholder="Name contains…" value={f.q} onChange={(e) => set("q")(e.target.value)} />
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input className="input w-full pl-9" placeholder="Name contains…" value={f.q} onChange={(e) => set("q")(e.target.value)} />
+            </div>
+            <button type="button" className={`btn-ghost h-10 sm:hidden ${showFilters || active - (f.q ? 1 : 0) ? "border-brand-200 bg-brand-50 text-brand-700" : ""}`}
+                    aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>
+              <Icon name="filter" className="h-4 w-4" />Filters{active - (f.q ? 1 : 0) > 0 && ` (${active - (f.q ? 1 : 0)})`}
+            </button>
           </div>
+          <div className={showFilters ? "contents" : "hidden sm:contents"}>
           <Select prefix="Country" value={f.country} onChange={set("country")} options={countryOpts} />
           <input className="input" placeholder="City (exact match)" value={f.city} onChange={(e) => set("city")(e.target.value)} />
           {f.category ? (
@@ -71,6 +79,7 @@ export function LeadsPage() {
           <Select prefix="Phone" value={f.has_phone} onChange={set("has_phone")} options={YESNO} />
           <Select prefix="Email" value={f.has_email} onChange={set("has_email")} options={YESNO} />
           <Select prefix="Website" value={f.has_website} onChange={set("has_website")} options={YESNO} />
+          </div>
         </div>
         {active > 0 && (
           <div className="flex items-center justify-between text-xs">

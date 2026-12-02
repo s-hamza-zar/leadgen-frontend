@@ -1,10 +1,42 @@
-import { useCallback, useEffect, useState } from "react";
-import { downloadJob, getCountries, getJSON, qs, request } from "../api.js";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { downloadJob, getCountries, getJSON, getUsage, onUsage, qs, refreshUsage, request } from "../api.js";
 import { Badge, Chip, Combobox, Empty, Err, Icon, Loading, PageHeader, Select, ask, catLabel, fmt, when } from "../ui.jsx";
 
 const isActive = (j) => j.status === "queued" || j.status === "running";
 
 /* Loads /jobs newest-first with "load more" paging; polls every 3 s while any loaded job is queued/running. */
+/* Daily search allowance. Fetches /usage when the component mounts; refreshUsage() updates every user of it. */
+export function useUsage() {
+  const [u, setU] = useState(getUsage);
+  useEffect(() => { const off = onUsage(setU); refreshUsage(); return off; }, []);
+  return u;
+}
+
+/* When a search we were watching run ends as "failed", it doesn't count, so fetch the new allowance. */
+function useRefundCheck(jobs) {
+  const prev = useRef({});
+  useEffect(() => {
+    if (!jobs) return;
+    const now = Object.fromEntries(jobs.map((j) => [j.id, j.status]));
+    if (jobs.some((j) => j.status === "failed" && isActive({ status: prev.current[j.id] }))) refreshUsage();
+    prev.current = now;
+  }, [jobs]);
+}
+
+const resetTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+/* "2 of 3 searches left today": gray, amber at 1, red at 0 */
+export function UsageLine({ usage, className = "" }) {
+  if (!usage) return null;
+  const { remaining, limit } = usage;
+  const color = remaining <= 0 ? "text-red-600" : remaining === 1 ? "text-amber-700" : "text-slate-500";
+  return (
+    <p className={`text-xs font-medium ${color} ${className}`}>
+      {remaining <= 0 ? `Daily limit reached. Resets at ${resetTime(usage.resets_at)}` : `${remaining} of ${limit} searches left today`}
+    </p>
+  );
+}
+
 export function useJobs(filters, limit = 50) {
   const [jobs, setJobs] = useState(null);
   const [hasMore, setHasMore] = useState(false);
@@ -24,6 +56,7 @@ export function useJobs(filters, limit = 50) {
     return [...f, ...old.filter((j) => j.id < minId)];    // keep older pages already loaded
   })).catch(() => {}), [page, limit]);
 
+  useRefundCheck(jobs);
   const active = !!jobs?.some(isActive);
   useEffect(() => {
     if (!active) return;
@@ -53,7 +86,11 @@ export function JobsTable({ jobs, onRemoved }) {
       : { title: "Delete this search?", message: `"${j.params?.query}" will be removed from history and its CSV can't be downloaded again. The businesses it found stay in Leads.`, confirm: "Delete search" });
     if (!ok) return;
     setErr("");
-    try { await request(`/jobs/${j.id}`, { method: "DELETE" }); onRemoved(j.id); } catch (e) { setErr(e.message); }
+    try {
+      await request(`/jobs/${j.id}`, { method: "DELETE" });
+      onRemoved(j.id);
+      if (queued) refreshUsage();
+    } catch (e) { setErr(e.message); }
   }
 
   if (!jobs.length) return (
@@ -61,42 +98,61 @@ export function JobsTable({ jobs, onRemoved }) {
       <a className="font-medium text-brand-600 hover:underline" href="#/searches">Start your first search →</a>
     </Empty>
   );
+  const title = (j) => j.status === "done"
+    ? <a href={`#/searches/${j.id}`} className="font-medium hover:text-brand-700">{j.params?.query || `Search #${j.id}`}</a>
+    : <div className="font-medium">{j.params?.query || `Search #${j.id}`}</div>;
+  const note = (j) => <>
+    {isActive(j) && <div className="mt-0.5 text-xs text-brand-700">{j.progress || "waiting in queue…"}</div>}
+    {j.status === "failed" && <div className="mt-0.5 text-xs text-red-600">{j.error}</div>}
+  </>;
+  const actions = (j, wide = false) => <>
+    {j.status === "done" && <>
+      <a className={`btn-ghost ${wide ? "flex-1" : ""}`} href={`#/searches/${j.id}`}>View</a>
+      <button className={`btn-ghost ${wide ? "flex-1" : ""}`} disabled={busy === j.id} onClick={() => download(j.id)} title="Download CSV">
+        <Icon name="download" className="h-4 w-4" />{busy === j.id ? "…" : "CSV"}
+      </button>
+    </>}
+    {j.status !== "running" && (
+      <button className="btn-ghost px-2.5 text-slate-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+              onClick={() => remove(j)} title={j.status === "queued" ? "Cancel" : "Delete"} aria-label={j.status === "queued" ? "Cancel" : "Delete"}>
+        <Icon name={j.status === "queued" ? "x" : "trash"} className="h-4 w-4" />
+      </button>
+    )}
+  </>;
+
   return (
     <div className="space-y-2">
       <Err msg={err} />
-      <div className="table-wrap">
+      {/* phones: one card per search */}
+      <ul className="space-y-3 md:hidden">
+        {jobs.map((j) => (
+          <li key={j.id} className="card space-y-3 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">{title(j)}{note(j)}</div>
+              <Badge status={j.status} />
+            </div>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
+              {j.status === "done" && <span className="font-medium text-ink">{fmt(j.result?.rows)} businesses</span>}
+              <span>by {j.username || "—"}</span>
+              <span>{when(j.created_at)}</span>
+            </div>
+            {j.status !== "running" && <div className="flex gap-2">{actions(j, true)}</div>}
+          </li>
+        ))}
+      </ul>
+      {/* tablets and up: table */}
+      <div className="table-wrap hidden md:block">
         <table className="w-full text-sm">
           <thead><tr><th>Search</th><th>By</th><th>Status</th><th className="text-right">Rows</th><th>Date</th><th /></tr></thead>
           <tbody>
             {jobs.map((j) => (
               <tr key={j.id} className="hover:bg-slate-50/60">
-                <td className="max-w-sm px-4 py-3">
-                  {j.status === "done"
-                    ? <a href={`#/searches/${j.id}`} className="font-medium hover:text-brand-700">{j.params?.query || `Search #${j.id}`}</a>
-                    : <div className="font-medium">{j.params?.query || `Search #${j.id}`}</div>}
-                  {isActive(j) && <div className="mt-0.5 text-xs text-brand-700">{j.progress || "waiting in queue…"}</div>}
-                  {j.status === "failed" && <div className="mt-0.5 text-xs text-red-600">{j.error}</div>}
-                </td>
+                <td className="max-w-sm px-4 py-3">{title(j)}{note(j)}</td>
                 <td className="px-4 py-3 text-slate-500">{j.username || "—"}</td>
                 <td className="px-4 py-3"><Badge status={j.status} /></td>
                 <td className="px-4 py-3 text-right font-medium tabular-nums">{j.status === "done" ? fmt(j.result?.rows) : "—"}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-slate-500">{when(j.created_at)}</td>
-                <td className="whitespace-nowrap px-4 py-3">
-                  <div className="flex justify-end gap-1.5">
-                    {j.status === "done" && <>
-                      <a className="btn-ghost" href={`#/searches/${j.id}`}>View</a>
-                      <button className="btn-ghost" disabled={busy === j.id} onClick={() => download(j.id)} title="Download CSV">
-                        <Icon name="download" className="h-4 w-4" />{busy === j.id ? "…" : "CSV"}
-                      </button>
-                    </>}
-                    {j.status !== "running" && (
-                      <button className="btn-ghost px-2 text-slate-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
-                              onClick={() => remove(j)} title={j.status === "queued" ? "Cancel" : "Delete"} aria-label={j.status === "queued" ? "Cancel" : "Delete"}>
-                        <Icon name={j.status === "queued" ? "x" : "trash"} className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
-                </td>
+                <td className="whitespace-nowrap px-4 py-3"><div className="flex justify-end gap-1.5">{actions(j)}</div></td>
               </tr>
             ))}
           </tbody>
@@ -149,12 +205,19 @@ export function SearchForm({ onStarted }) {
 
   const ready = cats.length > 0 && (place || c?.whole_country);
 
+  const usage = useUsage();
+  const limitReached = usage?.remaining <= 0;
+
   async function submit(e) {
     e.preventDefault(); setErr(""); setBusy(true);
     try {
       const job = await getJSON("/search", { method: "POST", body: { country, place_id: place?.id || null, categories: cats.map((x) => x.id) } });
       setCats([]); setStarted(job); onStarted(job);
-    } catch (e) { setErr(e.message); } finally { setBusy(false); }
+      refreshUsage();
+    } catch (e) {
+      setErr(e.message);
+      if (e.status === 429) refreshUsage();
+    } finally { setBusy(false); }
   }
 
   const Step = ({ n, title, hint, children }) => (
@@ -200,7 +263,10 @@ export function SearchForm({ onStarted }) {
         <p className="text-sm text-slate-600">
           {ready ? <>Will find <b>{cats.map((x) => x.label).join(", ")}</b> in <b>{place ? place.label : c?.name}</b></> : "Pick a place and at least one business type"}
         </p>
-        <button className="btn" disabled={!ready || busy}><Icon name="search" className="h-4 w-4" />{busy ? "Starting…" : "Get leads"}</button>
+        <div className="flex flex-col items-end gap-1.5">
+          <UsageLine usage={usage} />
+          <button className="btn" disabled={!ready || busy || limitReached}><Icon name="search" className="h-4 w-4" />{busy ? "Starting…" : "Get leads"}</button>
+        </div>
       </div>
     </form>
   );
@@ -217,6 +283,7 @@ export function JobResultsPage({ id }) {
 
   useEffect(() => { setJob(null); setData(null); setOffset(0); getJSON(`/jobs/${id}`).then(setJob).catch((e) => setErr(e.message)); }, [id]);
 
+  useRefundCheck(job ? [job] : null);
   const running = job && isActive(job);
   useEffect(() => {                                   // follow progress until it finishes
     if (!running) return;
@@ -295,8 +362,32 @@ const dash = <span className="text-slate-300">—</span>;
 export function LeadsTable({ items, onRow, showStage = false }) {
   if (!items.length) return <Empty icon="list" title="No businesses match">Try removing a filter.</Empty>;
   const stop = (e) => e.stopPropagation();
-  return (
-    <div className="table-wrap [&_th]:px-3">
+  const site = (w) => w.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+  const pill = "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 active:bg-slate-100";
+  return (<>
+    {/* phones: one card per business, contact details as tap targets */}
+    <ul className="space-y-3 md:hidden">
+      {items.map((l, i) => (
+        <li key={l.id ?? i} className={`card space-y-2.5 p-4 ${onRow ? "cursor-pointer active:bg-slate-50" : ""}`} onClick={() => onRow?.(l)}>
+          <div className="flex items-start justify-between gap-3">
+            <div dir="auto" className="min-w-0 text-start font-medium leading-snug">{l.name}</div>
+            {showStage && <StageTag stage={l.stage} />}
+          </div>
+          <div dir="auto" className="text-start text-xs text-slate-500">
+            <span className="capitalize">{catLabel(l.category)}</span>
+            {l.category && (l.city || l.country) && " · "}{[l.city, l.country].filter(Boolean).join(", ")}
+          </div>
+          {(l.phone || l.email || l.website) && (
+            <div className="flex flex-wrap gap-2">
+              {l.phone && <a className={pill} href={`tel:${l.phone}`} onClick={stop}><Icon name="phone" className="h-3.5 w-3.5 shrink-0" /><span className="tabular-nums">{l.phone}</span></a>}
+              {l.email && <a className={pill} href={`mailto:${l.email}`} onClick={stop}><Icon name="mail" className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{l.email}</span></a>}
+              {l.website && <a className={`${pill} text-brand-700`} href={ext(l.website)} target="_blank" rel="noreferrer" onClick={stop}><Icon name="globe" className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{site(l.website)}</span></a>}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+    <div className="table-wrap hidden md:block [&_th]:px-3">
       <table className="w-full text-sm">
         <thead><tr><th>Name</th><th>Category</th><th>Phone</th><th>Email</th><th>Website</th><th>City</th>{showStage && <th>Stage</th>}</tr></thead>
         <tbody>
@@ -314,5 +405,5 @@ export function LeadsTable({ items, onRow, showStage = false }) {
         </tbody>
       </table>
     </div>
-  );
+  </>);
 }

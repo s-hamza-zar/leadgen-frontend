@@ -2,7 +2,7 @@
 const API = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 const KEY = "leadgen_token";
 export const getToken = () => localStorage.getItem(KEY);
-export const setToken = (t) => (t ? localStorage.setItem(KEY, t) : localStorage.removeItem(KEY));
+export const setToken = (t) => { if (t) localStorage.setItem(KEY, t); else { localStorage.removeItem(KEY); usage = null; } };
 
 /* "waking up the server" signal: free hosting sleeps when idle, so the first call can take ~30-60 s */
 let slow = 0;
@@ -39,7 +39,11 @@ export async function request(path, { method = "GET", body } = {}) {
     window.dispatchEvent(new Event("logout"));
     throw new Error("Session expired, please log in again");
   }
-  if (!res.ok) throw new Error(errorText(await res.json().catch(() => ({})), res.status));
+  if (!res.ok) {
+    const err = new Error(errorText(await res.json().catch(() => ({})), res.status));
+    err.status = res.status;
+    throw err;
+  }
   return res;
 }
 
@@ -50,6 +54,15 @@ export function qs(params) {
   Object.entries(params).forEach(([k, v]) => v !== "" && v != null && p.set(k, v));
   return p.toString();
 }
+
+/* daily search allowance, shared by every component that shows it: {limit, used_today, remaining, resets_at} */
+let usage = null;
+const usageSubs = new Set();
+export const getUsage = () => usage;
+export const onUsage = (cb) => { usageSubs.add(cb); return () => usageSubs.delete(cb); };
+export const refreshUsage = () => getJSON("/usage")
+  .then((u) => { usage = u; usageSubs.forEach((cb) => cb(u)); })
+  .catch(() => {});                                   // no usage info = no limit shown, nothing blocked
 
 let countries;
 export const getCountries = () =>

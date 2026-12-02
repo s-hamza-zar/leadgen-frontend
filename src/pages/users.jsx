@@ -36,19 +36,24 @@ export function UsersPage({ me }) {
       {!users ? !err && <Loading /> : (
         <div className="table-wrap">
           <table className="w-full text-sm">
-            <thead><tr><th>User</th><th>Created</th><th>Last login</th><th /></tr></thead>
+            <thead><tr><th>User</th><th className="hidden sm:table-cell">Created</th><th className="hidden sm:table-cell">Last login</th><th /></tr></thead>
             <tbody>
               {users.map((u) => (
                 <tr key={u.id}>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
                       <Avatar name={u.username} />
-                      <span className="font-medium">{u.username}</span>
-                      {u.id === me?.id && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">you</span>}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate font-medium">{u.username}</span>
+                          {u.id === me?.id && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">you</span>}
+                        </div>
+                        <div className="text-xs text-slate-500 sm:hidden">Last login: {u.last_login_at ? when(u.last_login_at) : "never"}</div>
+                      </div>
                     </div>
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-500">{when(u.created_at)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-500">{u.last_login_at ? when(u.last_login_at) : "never"}</td>
+                  <td className="hidden whitespace-nowrap px-4 py-3 text-slate-500 sm:table-cell">{when(u.created_at)}</td>
+                  <td className="hidden whitespace-nowrap px-4 py-3 text-slate-500 sm:table-cell">{u.last_login_at ? when(u.last_login_at) : "never"}</td>
                   <td className="whitespace-nowrap px-4 py-3">
                     <div className="flex justify-end gap-1.5">
                       <button className="btn-ghost" onClick={() => setEditing(u)}>Edit</button>

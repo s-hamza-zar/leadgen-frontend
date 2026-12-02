@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { getJSON } from "../api.js";
 import { Err, Icon, Loading, PageHeader, fmt } from "../ui.jsx";
-import { JobsTable, useJobs } from "./searches.jsx";
+import { JobsTable, UsageLine, useJobs, useUsage } from "./searches.jsx";
 
 export function HomePage({ me }) {
   const [stats, setStats] = useState(null);
   const [err, setErr] = useState("");
+  const usage = useUsage();
   const { jobs, err: jobsErr, remove } = useJobs("", 8);
 
   const loadStats = useCallback(() => getJSON("/stats").then((d) => { setStats(d); setErr(""); }).catch((e) => setErr(e.message)), []);
@@ -35,20 +36,23 @@ export function HomePage({ me }) {
   return (
     <div className="space-y-8">
       <PageHeader title={me ? `Welcome back, ${me.username}` : "Welcome back"} subtitle="Here's what's happening with your lead generation.">
-        <a className="btn" href="#/searches"><Icon name="plus" className="h-4 w-4" />New search</a>
+        <div className="flex flex-col items-start gap-1.5 sm:items-end">
+          <a className="btn" href="#/searches"><Icon name="plus" className="h-4 w-4" />New search</a>
+          <UsageLine usage={usage} />
+        </div>
       </PageHeader>
       <Err msg={err} />
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {tiles.map(([label, n, href, icon]) => (
-          <a key={label} href={href} className="card group flex items-start justify-between transition hover:border-brand-200 hover:shadow-md">
-            <div>
+          <a key={label} href={href} className="card group flex items-start justify-between gap-2 p-4 transition hover:border-brand-200 hover:shadow-md sm:p-5">
+            <div className="min-w-0">
               <div className="text-sm text-slate-500">{label}</div>
-              <div className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">
+              <div className="mt-1.5 truncate text-2xl font-semibold tracking-tight tabular-nums sm:mt-2 sm:text-3xl">
                 {stats ? fmt(n) : <span className="inline-block h-8 w-16 animate-pulse rounded bg-slate-100" />}
               </div>
             </div>
-            <span className="rounded-lg bg-brand-50 p-2 text-brand-600 transition group-hover:bg-brand-600 group-hover:text-white">
-              <Icon name={icon} />
+            <span className="shrink-0 rounded-lg bg-brand-50 p-1.5 text-brand-600 transition group-hover:bg-brand-600 group-hover:text-white sm:p-2">
+              <Icon name={icon} className="h-4 w-4 sm:h-5 sm:w-5" />
             </span>
           </a>
         ))}
