@@ -42,6 +42,7 @@ const PATHS = {
   bolt: "m3.75 13.5 10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75Z",
   trash: "m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0",
   arrowLeft: "M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18",
+  copy: "M16.5 8.25V6a2.25 2.25 0 0 0-2.25-2.25H6A2.25 2.25 0 0 0 3.75 6v8.25A2.25 2.25 0 0 0 6 16.5h2.25m8.25-8.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-7.5A2.25 2.25 0 0 1 8.25 18v-1.5m8.25-8.25h-6a2.25 2.25 0 0 0-2.25 2.25v6",
 };
 export const Icon = ({ name, className = "h-5 w-5" }) => (
   <svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.6} stroke="currentColor" aria-hidden="true">
@@ -107,7 +108,7 @@ const LIST = "absolute z-30 mt-1.5 max-h-72 w-full min-w-48 overflow-auto rounde
 const ITEM = "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left";
 
 /* Custom dropdown. options: [{value, label}]. `prefix` shows "Prefix: label" on the button (filter style). */
-export function Select({ value, onChange, options, prefix, placeholder = "Select…", className = "" }) {
+export function Select({ value, onChange, options, prefix, placeholder = "Select…", className = "", buttonClassName = "" }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const ref = useRef();
@@ -142,7 +143,7 @@ export function Select({ value, onChange, options, prefix, placeholder = "Select
 
   return (
     <div ref={ref} className={`relative ${className}`}>
-      <button type="button" className={`input flex w-full items-center gap-2 text-left ${isSet && prefix ? "border-brand-200 bg-brand-50/50" : ""}`}
+      <button type="button" className={`input flex w-full items-center gap-2 text-left ${isSet && prefix ? "border-brand-200 bg-brand-50/50" : ""} ${buttonClassName}`}
               aria-haspopup="listbox" aria-expanded={open} aria-controls={id}
               onClick={() => (open ? close() : openList())} onKeyDown={onKey}>
         <span className="min-w-0 flex-1 truncate">
@@ -300,3 +301,38 @@ export function ConfirmHost() {
     </div>
   );
 }
+
+/* ---------------------------------------------------------------- clipboard */
+export async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch {                                             // fallback for non-secure contexts / older browsers
+    const t = document.createElement("textarea");
+    t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
+    document.body.appendChild(t); t.select();
+    const ok = document.execCommand("copy");
+    t.remove();
+    return ok;
+  }
+}
+
+/* small icon button that copies `value`; shows a check for a moment. Hidden when there's nothing to copy. */
+export function CopyButton({ value, label = "Copy", className = "" }) {
+  const [done, setDone] = useState(false);
+  useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(false), 1500); return () => clearTimeout(t); }, [done]);
+  if (!value) return null;
+  return (
+    <button type="button" title={done ? "Copied!" : label} aria-label={label}
+            className={`rounded-md p-1.5 transition ${done ? "text-emerald-600" : "text-slate-400 hover:bg-slate-100 hover:text-ink"} ${className}`}
+            onClick={async (e) => { e.preventDefault(); e.stopPropagation(); if (await copyText(String(value))) setDone(true); }}>
+      <Icon name={done ? "check" : "copy"} className="h-4 w-4" />
+    </button>
+  );
+}
+
+/* wraps an input/select and puts a copy button inside its right edge */
+export const WithCopy = ({ value, right = "right-1.5", children }) => (
+  <div className="relative">
+    {children}
+    <CopyButton value={value} className={`absolute top-1/2 -translate-y-1/2 ${right}`} />
+  </div>
+);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { getCountries, getJSON, qs, request } from "../api.js";
-import { Combobox, Drawer, Err, Field, Icon, Loading, PageHeader, Select, ask, catLabel, when } from "../ui.jsx";
+import { Combobox, CopyButton, Drawer, Err, Field, Icon, Loading, PageHeader, Select, WithCopy, ask, catLabel, when } from "../ui.jsx";
 import { LeadsTable } from "./searches.jsx";
 
 export const STAGES = ["discovered", "new", "contacted", "interested", "won", "lost"];
@@ -127,8 +127,23 @@ function LeadDrawer({ lead, countries, onClose, onSaved, onDeleted }) {
   }
 
   const text = (k, label, props = {}) => (
-    <Field label={label}><input className="input w-full" value={form[k]} onChange={set(k)} {...props} /></Field>
+    <Field label={label}>
+      <WithCopy value={form[k]}><input className="input w-full pr-10" value={form[k]} onChange={set(k)} {...props} /></WithCopy>
+    </Field>
   );
+  const pick = (k, label, options) => (
+    <Field label={label}>
+      <WithCopy value={form[k] ? options.find((o) => o.value === form[k])?.label || form[k] : ""} right="right-8">
+        <Select value={form[k]} onChange={setVal(k)} options={options} buttonClassName={form[k] ? "pr-16" : ""} />
+      </WithCopy>
+    </Field>
+  );
+  const countryName = (code) => countries.find((c) => c.code === code)?.name || code;
+  const card = [
+    form.name, form.category && catLabel(form.category), form.phone && `Phone: ${form.phone}`, form.email && `Email: ${form.email}`,
+    form.website && `Website: ${form.website}`, form.social && `Social: ${form.social}`, form.address,
+    [form.city, form.region, form.country && countryName(form.country)].filter(Boolean).join(", "),
+  ].filter(Boolean).join("\n");
   const countryOpts = [{ value: "", label: "—" }, ...countries.map((c) => ({ value: c.code, label: c.name }))];
   if (form.country && !countries.some((c) => c.code === form.country)) countryOpts.push({ value: form.country, label: form.country });
   const stageOpts = STAGES.map((s) => ({ value: s, label: s }));
@@ -137,8 +152,14 @@ function LeadDrawer({ lead, countries, onClose, onSaved, onDeleted }) {
   return (
     <Drawer title={isNew ? "Add lead" : "Edit lead"} onClose={onClose}>
       <form onSubmit={save} className="space-y-4">
+        {!isNew && (
+          <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
+            Copy name, contact details and address in one go
+            <span className="flex items-center gap-1 font-medium text-slate-700">Copy all<CopyButton value={card} label="Copy all details" /></span>
+          </div>
+        )}
         {text("name", "Name", { required: true, autoFocus: isNew })}
-        <Field label="Stage"><Select value={form.stage} onChange={setVal("stage")} options={stageOpts} /></Field>
+        {pick("stage", "Stage", stageOpts)}
         {text("category", "Category id (e.g. dental_clinic)")}
         <div className="grid grid-cols-2 gap-3">
           {text("phone", "Phone", { type: "tel" })}
@@ -151,7 +172,7 @@ function LeadDrawer({ lead, countries, onClose, onSaved, onDeleted }) {
           {text("city", "City")}
           {text("region", "Region")}
         </div>
-        <Field label="Country"><Select value={form.country} onChange={setVal("country")} options={countryOpts} /></Field>
+        {pick("country", "Country", countryOpts)}
         {!isNew && (
           <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
             Source: {lead.source || "—"}{lead.confidence != null && ` · confidence ${lead.confidence}`}

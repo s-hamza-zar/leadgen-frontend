@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getJSON, request } from "../api.js";
-import { Drawer, Err, Field, Icon, Loading, PageHeader, ask, when } from "../ui.jsx";
+import { Drawer, Err, Field, Icon, Loading, PageHeader, WithCopy, ask, when } from "../ui.jsx";
 
 const USERNAME_HINT = "3-32 characters: lowercase letters, digits, . _ -";
 const USERNAME_RE = "[a-z0-9._\\-]{3,32}";
@@ -98,8 +98,10 @@ function UserDrawer({ user, onClose, onSaved }) {
     <Drawer title={isNew ? "Add user" : `Edit ${user.username}`} onClose={onClose} center>
       <form onSubmit={save} className="space-y-3">
         <Field label="Username">
-          <input className="input w-full" value={username} required pattern={USERNAME_RE} title={USERNAME_HINT} autoFocus
-                 onChange={(e) => setUsername(e.target.value.toLowerCase())} />
+          <WithCopy value={username}>
+            <input className="input w-full pr-10" value={username} required pattern={USERNAME_RE} title={USERNAME_HINT} autoFocus
+                   onChange={(e) => setUsername(e.target.value.toLowerCase())} />
+          </WithCopy>
         </Field>
         <Field label={isNew ? "Password" : "New password (leave empty to keep)"}>
           <input className="input w-full" type="password" value={password} required={isNew} minLength={8}

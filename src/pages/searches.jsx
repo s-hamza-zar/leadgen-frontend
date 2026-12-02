@@ -296,19 +296,19 @@ export function LeadsTable({ items, onRow, showStage = false }) {
   if (!items.length) return <Empty icon="list" title="No businesses match">Try removing a filter.</Empty>;
   const stop = (e) => e.stopPropagation();
   return (
-    <div className="table-wrap">
+    <div className="table-wrap [&_th]:px-3">
       <table className="w-full text-sm">
         <thead><tr><th>Name</th><th>Category</th><th>Phone</th><th>Email</th><th>Website</th><th>City</th>{showStage && <th>Stage</th>}</tr></thead>
         <tbody>
           {items.map((l, i) => (
             <tr key={l.id ?? i} className={onRow ? "cursor-pointer hover:bg-brand-50/40" : ""} onClick={() => onRow?.(l)}>
-              <td className="max-w-56 truncate px-4 py-2.5 font-medium" title={l.name}>{l.name}</td>
-              <td className="whitespace-nowrap px-4 py-2.5 text-slate-600 capitalize">{catLabel(l.category) || dash}</td>
-              <td className="whitespace-nowrap px-4 py-2.5 tabular-nums">{l.phone ? <a className="hover:text-brand-700" href={`tel:${l.phone}`} onClick={stop}>{l.phone}</a> : dash}</td>
-              <td className="max-w-48 truncate px-4 py-2.5">{l.email ? <a className="hover:text-brand-700" href={`mailto:${l.email}`} onClick={stop}>{l.email}</a> : dash}</td>
-              <td className="max-w-48 truncate px-4 py-2.5">{l.website ? <a className="text-brand-600 hover:underline" href={ext(l.website)} target="_blank" rel="noreferrer" onClick={stop}>{l.website.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "")}</a> : dash}</td>
-              <td className="whitespace-nowrap px-4 py-2.5 text-slate-600">{[l.city, l.country].filter(Boolean).join(", ") || dash}</td>
-              {showStage && <td className="whitespace-nowrap px-4 py-2.5"><StageTag stage={l.stage} /></td>}
+              <td dir="auto" className="max-w-64 truncate px-3 py-2.5 text-start font-medium" title={l.name}>{l.name}</td>
+              <td className="whitespace-nowrap px-3 py-2.5 text-slate-600 capitalize">{catLabel(l.category) || dash}</td>
+              <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{l.phone ? <a className="hover:text-brand-700" href={`tel:${l.phone}`} onClick={stop}>{l.phone}</a> : dash}</td>
+              <td className="max-w-52 truncate px-3 py-2.5" title={l.email || ""}>{l.email ? <a className="hover:text-brand-700" href={`mailto:${l.email}`} onClick={stop}>{l.email}</a> : dash}</td>
+              <td className="max-w-44 truncate px-3 py-2.5" title={l.website || ""}>{l.website ? <a className="text-brand-600 hover:underline" href={ext(l.website)} target="_blank" rel="noreferrer" onClick={stop}>{l.website.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "")}</a> : dash}</td>
+              <td dir="auto" className="max-w-40 truncate px-3 py-2.5 text-start text-slate-600">{[l.city, l.country].filter(Boolean).join(", ") || dash}</td>
+              {showStage && <td className="whitespace-nowrap px-3 py-2.5"><StageTag stage={l.stage} /></td>}
             </tr>
           ))}
         </tbody>
