@@ -36,3 +36,9 @@
   .table-wrap th { @apply px-4 py-2.5 text-xs font-medium tracking-wide whitespace-nowrap text-slate-500 uppercase; }
   .table-wrap tbody { @apply divide-y divide-slate-100; }
 }
+
+/* moving dashes along the How it works diagram's connectors */
+@keyframes flow { to { stroke-dashoffset: -18; } }
+@media (prefers-reduced-motion: no-preference) {
+  .flow { animation: flow 1.1s linear infinite; }
+}
