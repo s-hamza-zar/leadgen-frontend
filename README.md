@@ -1,6 +1,6 @@
 # LeadGen frontend
 
-React + Vite + Tailwind. One page: log in, type "Dental clinics in Austin", download the CSV when the search finishes.
+React + Vite + Tailwind. Screens: login, home (stats + recent searches), new search, searches, search results, leads (filter/edit/add/delete), users, and an account menu (change password, log out). Hash routing (`#/leads`), no router dependency.
 
 ## Local development
     npm install
@@ -9,5 +9,5 @@ React + Vite + Tailwind. One page: log in, type "Dental clinics in Austin", down
 ## Deploy on Vercel
 1. Push this folder to its own GitHub repo.
 2. Vercel -> Add New -> Project -> import the repo (framework: Vite, defaults are fine).
-3. Environment variable: `VITE_API_URL` = your Render API URL, e.g. `https://leadgen-api.onrender.com`
+3. Environment variable: `VITE_API_URL` = your Render API URL, e.g. `https://leadgen-api-hwsi.onrender.com`
 4. Deploy. Then add the Vercel URL to the API's `ALLOWED_ORIGINS` on Render.
