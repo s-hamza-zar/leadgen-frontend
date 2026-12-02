@@ -4,6 +4,7 @@ import { Brand, ConfirmHost, Err, Icon, ask } from "./ui.jsx";
 import { HomePage } from "./pages/home.jsx";
 import { JobResultsPage, SearchesPage } from "./pages/searches.jsx";
 import { LeadsPage } from "./pages/leads.jsx";
+import { HowItWorksPage } from "./pages/how.jsx";
 import { Avatar, ChangePassword, UsersPage } from "./pages/users.jsx";
 
 export default function App() {
@@ -102,6 +103,7 @@ const NAV = [
   ["/searches", "Searches", "clock"],
   ["/leads", "Leads", "list"],
   ["/users", "Users", "users"],
+  ["/how-it-works", "How it works", "question"],
 ];
 
 function Shell({ onLogout }) {
@@ -117,6 +119,7 @@ function Shell({ onLogout }) {
   else if (route === "/searches" || route === "/search") page = <SearchesPage />;
   else if (route === "/leads") page = <LeadsPage />;
   else if (route === "/users") page = <UsersPage me={me} />;
+  else if (route === "/how-it-works") page = <HowItWorksPage />;
   else page = <HomePage me={me} />;
 
   const section = jobMatch || route === "/search" ? "/searches" : route;
