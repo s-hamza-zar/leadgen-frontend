@@ -18,7 +18,7 @@ export const Badge = ({ status }) => (
 );
 
 /* type-ahead: fetches options as you type, click to pick */
-export function Combobox({ placeholder, fetchOptions, onPick, disabled, className = "" }) {
+export function Combobox({ placeholder, fetchOptions, onPick, disabled, className = "", chevron = false }) {
   const [text, setText] = useState("");
   const [opts, setOpts] = useState([]);
   const [open, setOpen] = useState(false);
@@ -34,9 +34,14 @@ export function Combobox({ placeholder, fetchOptions, onPick, disabled, classNam
 
   return (
     <div className={`relative ${className}`}>
-      <input className="input w-full" placeholder={placeholder} value={text} disabled={disabled}
+      <input className={`input w-full ${chevron ? "pr-8 placeholder:text-neutral-900" : ""}`} placeholder={placeholder} value={text} disabled={disabled}
              onChange={(e) => { setText(e.target.value); setOpen(true); }}
              onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} />
+      {chevron && (
+        <svg className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-600" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
+        </svg>
+      )}
       {open && opts.length > 0 && (
         <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-neutral-200 bg-white py-1 text-sm shadow-sm">
           {opts.map((o) => (

@@ -63,12 +63,12 @@ export function LeadsPage() {
         </select>
         <input className="input" placeholder="City (exact)" value={f.city} onChange={(e) => set("city")(e.target.value)} />
         {f.category ? (
-          <div className="flex items-center gap-2">
-            <span className="truncate rounded-md bg-neutral-100 px-3 py-1.5 text-sm">{catLabel(f.category)}</span>
-            <button className="text-xs underline" onClick={() => set("category")("")}>clear</button>
+          <div className="input flex items-center justify-between gap-2">
+            <span className="truncate">Category: {catLabel(f.category)}</span>
+            <button className="text-neutral-400 hover:text-neutral-900" aria-label="Clear category" onClick={() => set("category")("")}>×</button>
           </div>
         ) : (
-          <Combobox placeholder="Business type…" fetchOptions={fetchCats} onPick={(o) => set("category")(o.id)} />
+          <Combobox chevron placeholder="Category: any" fetchOptions={fetchCats} onPick={(o) => set("category")(o.id)} />
         )}
         <select className="input" value={f.stage} onChange={(e) => set("stage")(e.target.value)}>
           <option value="">All stages</option>
