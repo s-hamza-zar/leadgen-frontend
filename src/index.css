@@ -1,0 +1,9 @@
+@import "tailwindcss";
+
+@layer components {
+  .input { @apply h-9 rounded-md border border-neutral-300 px-3 text-sm outline-none focus:border-neutral-900; }
+  .btn { @apply h-9 rounded-md bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-40; }
+  .btn-ghost { @apply h-9 rounded-md border border-neutral-300 px-3 text-sm hover:bg-neutral-100 disabled:opacity-40; }
+  .card { @apply rounded-lg border border-neutral-200 p-5; }
+  .label { @apply text-xs font-medium uppercase tracking-wide text-neutral-500; }
+}
