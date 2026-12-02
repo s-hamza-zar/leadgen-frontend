@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { getJSON, getToken, onSlow, request, setToken } from "./api.js";
 import { Brand, ConfirmHost, Err, Icon, ask } from "./ui.jsx";
 import { HomePage } from "./pages/home.jsx";
-import { JobResultsPage, NewSearchPage, SearchesPage } from "./pages/searches.jsx";
+import { JobResultsPage, SearchesPage } from "./pages/searches.jsx";
 import { LeadsPage } from "./pages/leads.jsx";
 import { Avatar, ChangePassword, UsersPage } from "./pages/users.jsx";
 
@@ -99,7 +99,6 @@ function Login({ onLogin }) {
 /* ---------------------------------------------------------------- shell */
 const NAV = [
   ["/", "Home", "home"],
-  ["/search", "New search", "plus"],
   ["/searches", "Searches", "clock"],
   ["/leads", "Leads", "list"],
   ["/users", "Users", "users"],
@@ -115,13 +114,12 @@ function Shell({ onLogout }) {
   const jobMatch = /^\/searches\/(\d+)$/.exec(route);
   let page;
   if (jobMatch) page = <JobResultsPage id={jobMatch[1]} />;
-  else if (route === "/search") page = <NewSearchPage />;
-  else if (route === "/searches") page = <SearchesPage />;
+  else if (route === "/searches" || route === "/search") page = <SearchesPage />;
   else if (route === "/leads") page = <LeadsPage />;
   else if (route === "/users") page = <UsersPage me={me} />;
   else page = <HomePage me={me} />;
 
-  const section = jobMatch ? "/searches" : route;
+  const section = jobMatch || route === "/search" ? "/searches" : route;
   const sidebar = <Sidebar section={section} me={me} onLogout={onLogout} />;
   return (
     <div className="min-h-screen">

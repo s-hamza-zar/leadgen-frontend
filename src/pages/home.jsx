@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getJSON } from "../api.js";
 import { Err, Icon, Loading, PageHeader, fmt } from "../ui.jsx";
 import { JobsTable, useJobs } from "./searches.jsx";
@@ -8,7 +8,23 @@ export function HomePage({ me }) {
   const [err, setErr] = useState("");
   const { jobs, err: jobsErr, remove } = useJobs("", 8);
 
-  useEffect(() => { getJSON("/stats").then(setStats).catch((e) => setErr(e.message)); }, []);
+  const loadStats = useCallback(() => getJSON("/stats").then((d) => { setStats(d); setErr(""); }).catch((e) => setErr(e.message)), []);
+
+  // reload when a search finishes; the API caches /stats for 60 s, so check again once that has expired
+  const doneIds = jobs?.filter((j) => j.status === "done").map((j) => j.id).join() ?? "";
+  useEffect(() => {
+    loadStats();
+    const t = setTimeout(loadStats, 65000);
+    return () => clearTimeout(t);
+  }, [doneIds, loadStats]);
+
+  // and every minute while the page is open, plus when you come back to the tab
+  useEffect(() => {
+    const t = setInterval(loadStats, 60000);
+    const onFocus = () => document.visibilityState === "visible" && loadStats();
+    document.addEventListener("visibilitychange", onFocus);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", onFocus); };
+  }, [loadStats]);
 
   const tiles = [
     ["Leads", stats?.leads, "#/leads", "list"],
@@ -19,7 +35,7 @@ export function HomePage({ me }) {
   return (
     <div className="space-y-8">
       <PageHeader title={me ? `Welcome back, ${me.username}` : "Welcome back"} subtitle="Here's what's happening with your lead generation.">
-        <a className="btn" href="#/search"><Icon name="plus" className="h-4 w-4" />New search</a>
+        <a className="btn" href="#/searches"><Icon name="plus" className="h-4 w-4" />New search</a>
       </PageHeader>
       <Err msg={err} />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">

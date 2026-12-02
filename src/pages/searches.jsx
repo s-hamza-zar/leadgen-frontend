@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { downloadJob, getCountries, getJSON, qs, request } from "../api.js";
-import { Badge, Chip, Combobox, Empty, Err, Icon, Loading, PageHeader, Select, ask, catLabel, fmt, go, when } from "../ui.jsx";
+import { Badge, Chip, Combobox, Empty, Err, Icon, Loading, PageHeader, Select, ask, catLabel, fmt, when } from "../ui.jsx";
 
 const isActive = (j) => j.status === "queued" || j.status === "running";
 
@@ -58,7 +58,7 @@ export function JobsTable({ jobs, onRemoved }) {
 
   if (!jobs.length) return (
     <Empty icon="search" title="No searches yet">
-      <a className="font-medium text-brand-600 hover:underline" href="#/search">Start your first search →</a>
+      <a className="font-medium text-brand-600 hover:underline" href="#/searches">Start your first search →</a>
     </Empty>
   );
   return (
@@ -112,19 +112,21 @@ const WHO_OPTS = [{ value: "", label: "Everyone" }, { value: "true", label: "Onl
 export function SearchesPage() {
   const [status, setStatus] = useState("");
   const [mine, setMine] = useState("");
-  const { jobs, hasMore, err, loadMore, remove } = useJobs(qs({ status, mine }));
+  const { jobs, hasMore, err, loadMore, remove, refresh } = useJobs(qs({ status, mine }));
   return (
-    <div className="space-y-6">
-      <PageHeader title="Searches" subtitle="Every search anyone on the team has run, newest first.">
-        <a className="btn" href="#/search"><Icon name="plus" className="h-4 w-4" />New search</a>
-      </PageHeader>
-      <div className="flex flex-wrap gap-2">
-        <Select className="w-48" prefix="Status" value={status} onChange={setStatus} options={STATUS_OPTS} />
-        <Select className="w-48" prefix="Run by" value={mine} onChange={setMine} options={WHO_OPTS} />
-      </div>
-      <Err msg={err} />
-      {jobs ? <JobsTable jobs={jobs} onRemoved={remove} /> : !err && <Loading />}
-      {hasMore && <button className="btn-ghost w-full" onClick={loadMore}>Load more</button>}
+    <div className="space-y-8">
+      <PageHeader title="Searches" subtitle="Find new businesses, then download or browse the results. Searches run one at a time and usually take 15-60 seconds." />
+      <SearchForm onStarted={refresh} />
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="mr-auto text-lg font-semibold">History</h2>
+          <Select className="w-44" prefix="Status" value={status} onChange={setStatus} options={STATUS_OPTS} />
+          <Select className="w-44" prefix="Run by" value={mine} onChange={setMine} options={WHO_OPTS} />
+        </div>
+        <Err msg={err} />
+        {jobs ? <JobsTable jobs={jobs} onRemoved={remove} /> : !err && <Loading />}
+        {hasMore && <button className="btn-ghost w-full" onClick={loadMore}>Load more</button>}
+      </section>
     </div>
   );
 }
@@ -136,7 +138,9 @@ export function SearchForm({ onStarted }) {
   const [cats, setCats] = useState([]);               // [{id, label}]
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [started, setStarted] = useState(null);       // job just started, for a short confirmation
 
+  useEffect(() => { if (!started) return; const t = setTimeout(() => setStarted(null), 6000); return () => clearTimeout(t); }, [started]);
   useEffect(() => { getCountries().then(setCountries).catch((e) => setErr(e.message)); }, []);
   const c = countries.find((x) => x.code === country);
   const fetchPlaces = useCallback((q) => getJSON(`/options/places?${qs({ country, q })}`), [country]);
@@ -149,7 +153,7 @@ export function SearchForm({ onStarted }) {
     e.preventDefault(); setErr(""); setBusy(true);
     try {
       const job = await getJSON("/search", { method: "POST", body: { country, place_id: place?.id || null, categories: cats.map((x) => x.id) } });
-      setCats([]); onStarted(job);
+      setCats([]); setStarted(job); onStarted(job);
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
 
@@ -187,6 +191,11 @@ export function SearchForm({ onStarted }) {
         )}
       </> })}
       <Err msg={err} />
+      {started && (
+        <p className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          <Icon name="check" className="h-4 w-4" />Search started: {started.params?.query}. Follow its progress in History below.
+        </p>
+      )}
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 px-4 py-3">
         <p className="text-sm text-slate-600">
           {ready ? <>Will find <b>{cats.map((x) => x.label).join(", ")}</b> in <b>{place ? place.label : c?.name}</b></> : "Pick a place and at least one business type"}
@@ -194,15 +203,6 @@ export function SearchForm({ onStarted }) {
         <button className="btn" disabled={!ready || busy}><Icon name="search" className="h-4 w-4" />{busy ? "Starting…" : "Get leads"}</button>
       </div>
     </form>
-  );
-}
-
-export function NewSearchPage() {
-  return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <PageHeader title="New search" subtitle="Searches run in the background, one at a time, and usually take 15-60 seconds." />
-      <SearchForm onStarted={(job) => go(`/searches/${job.id}`)} />
-    </div>
   );
 }
 
@@ -251,7 +251,7 @@ export function JobResultsPage({ id }) {
       </PageHeader>
       {r && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[["Businesses", fmt(r.rows)], ["Found", fmt(r.found)], ["Merged", fmt(r.merged)], ["Took", `${r.seconds}s`]].map(([k, v]) => (
+          {[["Businesses", fmt(r.rows)], ["New leads", fmt(r.inserted)], ["Updated leads", fmt(r.updated)], ["Took", `${r.seconds}s`]].map(([k, v]) => (
             <div key={k} className="card py-4"><div className="label">{k}</div><div className="mt-1 text-xl font-semibold tabular-nums">{v}</div></div>
           ))}
         </div>
