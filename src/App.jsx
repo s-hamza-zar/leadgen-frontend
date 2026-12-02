@@ -2,8 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getJSON, getToken, request, setToken } from "./api.js";
 
 const fmt = (n) => (n ?? 0).toLocaleString();
-const pretty = (c) => c.replaceAll("_", " ");
-const EXAMPLES = ["Dental clinics in Austin", "IT companies in Karachi", "Aesthetic clinics in UK"];
 
 export default function App() {
   const [authed, setAuthed] = useState(!!getToken());
@@ -64,61 +62,116 @@ function Dashboard({ onLogout }) {
         <h1 className="text-lg font-semibold">LeadGen</h1>
         <button className="btn-ghost" onClick={onLogout}>Log out</button>
       </header>
-      <SearchBox onStarted={load} />
+      <SearchForm onStarted={load} />
       <History jobs={jobs} onChange={load} />
     </div>
   );
 }
 
-function SearchBox({ onStarted }) {
-  const [q, setQ] = useState("");
-  const [preview, setPreview] = useState(null);
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
+/* type-ahead: fetches options as you type, click to pick */
+function Combobox({ placeholder, fetchOptions, onPick, disabled }) {
+  const [text, setText] = useState("");
+  const [opts, setOpts] = useState([]);
+  const [open, setOpen] = useState(false);
   const timer = useRef();
 
-  // live preview of how the text is understood (debounced)
   useEffect(() => {
+    if (!open) return;
     clearTimeout(timer.current);
-    setErr("");
-    if (!/\s(in|at|near|around)\s+\S/i.test(q)) { setPreview(null); return; }
-    timer.current = setTimeout(() => {
-      getJSON(`/search/preview?q=${encodeURIComponent(q)}`).then(setPreview).catch((e) => { setPreview(null); setErr(e.message); });
-    }, 400);
+    timer.current = setTimeout(() => fetchOptions(text).then(setOpts).catch(() => setOpts([])), 200);
     return () => clearTimeout(timer.current);
-  }, [q]);
+  }, [text, open, fetchOptions]);
+
+  return (
+    <div className="relative">
+      <input className="input w-full" placeholder={placeholder} value={text} disabled={disabled}
+             onChange={(e) => { setText(e.target.value); setOpen(true); }}
+             onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} />
+      {open && opts.length > 0 && (
+        <ul className="absolute z-10 mt-1 max-h-64 w-full overflow-auto rounded-md border border-neutral-200 bg-white py-1 text-sm shadow-sm">
+          {opts.map((o) => (
+            <li key={o.id}>
+              <button type="button" className="flex w-full justify-between px-3 py-1.5 text-left hover:bg-neutral-100"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => { onPick(o); setText(""); setOpen(false); }}>
+                <span>{o.label}</span>
+                {o.type === "region" && <span className="text-xs text-neutral-400">whole state</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function SearchForm({ onStarted }) {
+  const [countries, setCountries] = useState([]);
+  const [country, setCountry] = useState("US");
+  const [place, setPlace] = useState(null);           // {id, label} or null = whole country
+  const [cats, setCats] = useState([]);               // [{id, label}]
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => { getJSON("/options/countries").then(setCountries).catch((e) => setErr(e.message)); }, []);
+  const c = countries.find((x) => x.code === country);
+  const fetchPlaces = useCallback((q) => getJSON(`/options/places?country=${country}&q=${encodeURIComponent(q)}`), [country]);
+  const fetchCats = useCallback((q) => getJSON(`/options/categories?q=${encodeURIComponent(q)}`)
+    .then((list) => list.filter((o) => !cats.some((x) => x.id === o.id))), [cats]);
+
+  const ready = cats.length > 0 && (place || c?.whole_country);
 
   async function submit(e) {
     e.preventDefault(); setErr(""); setBusy(true);
     try {
-      await request("/search", { method: "POST", body: { query: q } });
-      setQ(""); setPreview(null); onStarted();
+      await request("/search", { method: "POST", body: { country, place_id: place?.id || null, categories: cats.map((x) => x.id) } });
+      setCats([]); onStarted();
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
 
   return (
-    <section className="space-y-3">
-      <form onSubmit={submit} className="flex gap-2">
-        <input className="input h-11 flex-1 text-base" autoFocus value={q} onChange={(e) => setQ(e.target.value)}
-               placeholder="What and where? e.g. Dental clinics in Austin" />
-        <button className="btn h-11" disabled={busy || !q.trim()}>{busy ? "Starting…" : "Get leads"}</button>
-      </form>
-      {err && <p className="text-sm text-red-600">{err}</p>}
-      {preview && !err && (
-        <p className="text-sm text-neutral-500">
-          Will search <b className="text-neutral-800">{preview.cats.map(pretty).join(", ")}</b> in{" "}
-          <b className="text-neutral-800">{preview.place}</b>
-          {preview.note && <span className="text-amber-600"> · {preview.note}</span>}
-        </p>
-      )}
-      {!q && (
-        <div className="flex flex-wrap gap-2">
-          {EXAMPLES.map((x) => (
-            <button key={x} className="rounded-full border border-neutral-200 px-3 py-1 text-xs text-neutral-600 hover:bg-neutral-100" onClick={() => setQ(x)}>{x}</button>
-          ))}
+    <form onSubmit={submit} className="card space-y-4">
+      <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
+        <label className="label self-center">Country</label>
+        <select className="input" value={country} onChange={(e) => { setCountry(e.target.value); setPlace(null); }}>
+          {countries.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
+        </select>
+
+        <label className="label self-center">City or state</label>
+        {place ? (
+          <div className="flex items-center gap-2">
+            <span className="rounded-md bg-neutral-100 px-3 py-1.5 text-sm">{place.label}</span>
+            <button type="button" className="text-xs underline" onClick={() => setPlace(null)}>change</button>
+          </div>
+        ) : (
+          <Combobox key={country} fetchOptions={fetchPlaces} onPick={setPlace}
+                    placeholder={c?.whole_country ? `Type a city or state, or leave empty for all of ${c.name}` : "Type a city or state, e.g. Austin"} />
+        )}
+
+        <label className="label self-center">Business type</label>
+        <div className="space-y-2">
+          <Combobox fetchOptions={fetchCats} onPick={(o) => setCats((s) => [...s, o])} disabled={cats.length >= 10}
+                    placeholder="Type e.g. dental, salon, plumbing, IT" />
+          {cats.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {cats.map((x) => (
+                <span key={x.id} className="flex items-center gap-1 rounded-full bg-neutral-100 px-3 py-1 text-xs">
+                  {x.label}
+                  <button type="button" className="text-neutral-400 hover:text-neutral-900" onClick={() => setCats((s) => s.filter((y) => y.id !== x.id))}>×</button>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
-      )}
-    </section>
+      </div>
+      {err && <p className="text-sm text-red-600">{err}</p>}
+      <div className="flex items-center justify-between">
+        <p className="text-xs text-neutral-500">
+          {ready ? `Will find: ${cats.map((x) => x.label).join(", ")} in ${place ? place.label : c?.name}` : "Pick a place and at least one business type"}
+        </p>
+        <button className="btn" disabled={!ready || busy}>{busy ? "Starting…" : "Get leads"}</button>
+      </div>
+    </form>
   );
 }
 
